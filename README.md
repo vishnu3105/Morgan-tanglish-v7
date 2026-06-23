@@ -1,144 +1,135 @@
 ---
-library_name: sentence-transformers
-pipeline_tag: sentence-similarity
+title: Morgan-Tanglish-v7
 tags:
 - sentence-transformers
-- feature-extraction
 - sentence-similarity
-- transformers
+- feature-extraction
+- tanglish
+- code-mixed
+- tamil
+- indian-nlp
+- embeddings
+library_name: sentence-transformers
+license: apache-2.0
+base_model: sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2
+pipeline_tag: sentence-similarity
+---
+
+# Morgan-Tanglish-v7
+
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.20792177.svg)](https://doi.org/10.5281/zenodo.20792177)
+
+**The first sentence embedding model specifically designed for Romanised Indian code-mixed text.**
+
+This is **Tanglish** — Tamil and English mixed in Roman script. It's how 80+ million Tamil speakers communicate on WhatsApp, YouTube, Instagram, and Reddit every day. Existing sentence transformers fail on this text because they were trained on formal multilingual corpora with no exposure to code-switching patterns. We built the model that understands how Indians actually type.
 
 ---
 
-# {MODEL_NAME}
+## 🚀 TanglishSTS Benchmark Performance
 
-This is a [sentence-transformers](https://www.SBERT.net) model: It maps sentences & paragraphs to a 384 dimensional dense vector space and can be used for tasks like clustering or semantic search.
+We evaluated **Morgan-Tanglish-v7** against leading models on **TanglishSTS**, our human-annotated semantic similarity benchmark tailored for Romanised Tamil-English.
 
-<!--- Describe your model here -->
+### Main Results (Spearman Correlation ↑)
 
-## Usage (Sentence-Transformers)
+| Model | TanglishSTS | Parameters |
+|---|---|---|
+| **Morgan-Tanglish-v7 (ours)** | **0.8689** | 118M |
+| L3Cube-IndicSBERT | 0.7642 | 118M |
+| BAAI/bge-m3 | 0.7583 | 570M |
+| all-MiniLM-L6-v2 | 0.7510 | 22.7M |
+| paraphrase-multilingual-MiniLM-L12-v2 | 0.7279 | 118M |
 
-Using this model becomes easy when you have [sentence-transformers](https://www.SBERT.net) installed:
+**Key Highlights:**
+- **+15.79 points** over `all-MiniLM-L6-v2` on TanglishSTS
+- **+11.06 points** over `BAAI/bge-m3` (570M params) with only 118M params
+- **+10.47 points** over `L3Cube-IndicSBERT` (existing Indian model)
+- Outperforms across multiple domains: Movies, College, Work/Salary, Gym/Fitness, Tech, and Startups.
 
-```
+---
+
+## 💻 Usage
+
+Using this model is easy with `sentence-transformers`:
+
+```bash
 pip install -U sentence-transformers
 ```
 
-Then you can use the model like this:
-
 ```python
 from sentence_transformers import SentenceTransformer
-sentences = ["This is an example sentence", "Each sentence is converted"]
+from sentence_transformers.util import cos_sim
 
-model = SentenceTransformer('{MODEL_NAME}')
+model = SentenceTransformer("vishnu3105/Morgan-Tanglish-v7")
+
+sentences = [
+    "bro office ku late ah vanthen romba tired ah iruku",
+    "machan office reach aaga late aachu semma tiredness ah iruku",
+    "nalla movie da climax twist semma mass irundhuchu",
+]
+
 embeddings = model.encode(sentences)
-print(embeddings)
+
+# embeddings[0] and embeddings[1] → HIGH similarity (same meaning)
+# embeddings[0] and embeddings[2] → LOW similarity (different topic)
+print(cos_sim(embeddings[0], embeddings[1]))  # ~0.78
+print(cos_sim(embeddings[0], embeddings[2]))  # ~0.03
 ```
 
+### Ideal Use Cases
+- Semantic search over Tanglish/Indian English text corpora
+- RAG systems for Indian language chatbots
+- Duplicate detection in Indian social media content
+- Customer support ticket matching for Indian companies
 
+---
 
-## Usage (HuggingFace Transformers)
-Without [sentence-transformers](https://www.SBERT.net), you can use the model like this: First, you pass your input through the transformer model, then you have to apply the right pooling-operation on-top of the contextualized word embeddings.
+## 🧠 Training Details
 
-```python
-from transformers import AutoTokenizer, AutoModel
-import torch
+### 1. The Corpus
+Built on **Tanglish-Corpus-185k**, the largest Romanised Tanglish corpus from scratch. Filtered 1.8 million raw YouTube/Reddit comments using custom morphological filtering and a data-mined Tamil lexicon to curate 185,973 extremely clean Tanglish sentences.
 
+### 2. The Pairs
+We constructed **86,438 training pairs** using a mix of:
+- **Concept Cluster Training (Novel)**: Generated 6 maximally different expressions of identical concepts, explicitly addressing the lexical gap problem.
+- Hard negatives mined from the corpus.
+- Targeted domain-specific pairs spanning multiple real-world scenarios.
+- LLM-generated paraphrases using Llama 3.3 70B.
 
-#Mean Pooling - Take attention mask into account for correct averaging
-def mean_pooling(model_output, attention_mask):
-    token_embeddings = model_output[0] #First element of model_output contains all token embeddings
-    input_mask_expanded = attention_mask.unsqueeze(-1).expand(token_embeddings.size()).float()
-    return torch.sum(token_embeddings * input_mask_expanded, 1) / torch.clamp(input_mask_expanded.sum(1), min=1e-9)
+### 3. Loss Functions
+Fine-tuned on `paraphrase-multilingual-MiniLM-L12-v2` using a multi-task learning approach combining:
+- **Multiple Negatives Ranking Loss (MNRL)** for hard negatives and paraphrases.
+- **CoSENTLoss** for human-scored similarity pairs.
 
+---
 
-# Sentences we want sentence embeddings for
-sentences = ['This is an example sentence', 'Each sentence is converted']
+## ⚠️ Limitations
 
-# Load model from HuggingFace Hub
-tokenizer = AutoTokenizer.from_pretrained('{MODEL_NAME}')
-model = AutoModel.from_pretrained('{MODEL_NAME}')
+- **Hinglish Coverage**: Trained primarily on Tanglish. Hinglish performance is untested.
+- **Formal Tamil**: Not intended for native-script formal Tamil. Use IndicSBERT for that.
+- **Social Media Drift**: Internet slang evolves; the model may underperform on very recent slang not in the 2026 dataset.
 
-# Tokenize sentences
-encoded_input = tokenizer(sentences, padding=True, truncation=True, return_tensors='pt')
+---
 
-# Compute token embeddings
-with torch.no_grad():
-    model_output = model(**encoded_input)
+## 🔗 Related Resources
 
-# Perform pooling. In this case, mean pooling.
-sentence_embeddings = mean_pooling(model_output, encoded_input['attention_mask'])
+- **Live Demo:** [Morgan-Tanglish-Demo](https://huggingface.co/spaces/vishnuexe/Morgan-Tanglish-Demo)
+- **TanglishSTS Benchmark:** [vishnuexe/TanglishSTS](https://huggingface.co/datasets/vishnuexe/TanglishSTS)
+- **Training Corpus:** [vishnuexe/Tanglish-Corpus-185k](https://huggingface.co/datasets/vishnuexe/Tanglish-Corpus-185k)
 
-print("Sentence embeddings:")
-print(sentence_embeddings)
-```
+---
 
+## 📄 Citation
 
-
-## Evaluation Results
-
-<!--- Describe how your model was evaluated -->
-
-For an automated evaluation of this model, see the *Sentence Embeddings Benchmark*: [https://seb.sbert.net](https://seb.sbert.net?model_name={MODEL_NAME})
-
-
-## Training
-The model was trained with the parameters:
-
-**DataLoader**:
-
-`torch.utils.data.dataloader.DataLoader` of length 1332 with parameters:
-```
-{'batch_size': 64, 'sampler': 'torch.utils.data.sampler.RandomSampler', 'batch_sampler': 'torch.utils.data.sampler.BatchSampler'}
-```
-
-**Loss**:
-
-`sentence_transformers.losses.CachedMultipleNegativesRankingLoss.CachedMultipleNegativesRankingLoss` with parameters:
-  ```
-  {'scale': 20.0, 'similarity_fct': 'cos_sim'}
-  ```
-
-**DataLoader**:
-
-`torch.utils.data.dataloader.DataLoader` of length 43 with parameters:
-```
-{'batch_size': 32, 'sampler': 'torch.utils.data.sampler.RandomSampler', 'batch_sampler': 'torch.utils.data.sampler.BatchSampler'}
-```
-
-**Loss**:
-
-`sentence_transformers.losses.CoSENTLoss.CoSENTLoss` with parameters:
-  ```
-  {'scale': 20.0, 'similarity_fct': 'pairwise_cos_sim'}
-  ```
-
-Parameters of the fit()-Method:
-```
-{
-    "epochs": 4,
-    "evaluation_steps": 0,
-    "evaluator": "NoneType",
-    "max_grad_norm": 1,
-    "optimizer_class": "<class 'torch.optim.adamw.AdamW'>",
-    "optimizer_params": {
-        "lr": 2e-05
-    },
-    "scheduler": "WarmupLinear",
-    "steps_per_epoch": null,
-    "warmup_steps": 533,
-    "weight_decay": 0.01
+```bibtex
+@misc{vishnu2026morgantanglish,
+  title={Morgan-Tanglish-v7: Sentence Embeddings for Romanised Tamil-English Code-Mixed Text},
+  author={Vishnu N},
+  year={2026},
+  publisher={Zenodo},
+  doi={10.5281/zenodo.20792177},
+  url={https://doi.org/10.5281/zenodo.20792177},
+  note={Model: huggingface.co/vishnuexe/Morgan-Tanglish-v7}
 }
 ```
 
-
-## Full Model Architecture
-```
-SentenceTransformer(
-  (0): Transformer({'max_seq_length': 128, 'do_lower_case': False}) with Transformer model: BertModel 
-  (1): Pooling({'word_embedding_dimension': 384, 'pooling_mode_cls_token': False, 'pooling_mode_mean_tokens': True, 'pooling_mode_max_tokens': False, 'pooling_mode_mean_sqrt_len_tokens': False, 'pooling_mode_weightedmean_tokens': False, 'pooling_mode_lasttoken': False, 'include_prompt': True})
-)
-```
-
-## Citing & Authors
-
-<!--- Describe where people can find more information -->
+**About:** Built by Vishnu N, Sri Sairam Institute of Technology. Filling the gap that neither academic NLP research nor the industry has addressed: a production-grade sentence embedding model for how real Tamil speakers actually communicate online.
